@@ -175,11 +175,11 @@ if(rows.length){
  };
  mine();
 
- /* The host: say what you are after, swipe through options, tap a plate to change it. Nothing to scroll back through.
-    The AI answers through /api/host. When it is off or busy, the phone makes the options by itself. */
- const pd=JSON.parse($('#pick-data').textContent),pk=$('#picker'),stage=$('.stage',pk),deck=$('.deck',pk),tray=$('.tray',pk),said=$('.me',pk),note=$('.bot',pk),many=$('.many',pk),quick=$('.dock .quick',pk),act=$('.act',pk),dots=$('.dots',pk);
- const hour=nowMins()/60,early=hour>=5&&hour<12.5,MAX=6;
- let turns=[],opts=[],here=0,w={},avoid=[],people=null,budget=null,health=false,busy=false,ai=true,round=0,later,held;
+ /* The host is a conversation. Guests tap or type at any moment; tables of dishes arrive as replies and stay in the thread.
+    The AI answers through /api/host. When it is off or busy, the phone makes the tables by itself. */
+ const pd=JSON.parse($('#pick-data').textContent),pk=$('#picker'),log=$('.log',pk),tray=$('.tray',pk),quick=Object.assign(document.createElement('div'),{className:'quick'}),anew=$('.who [data-new]',pk),line=$('.say input',pk);
+ const hour=nowMins()/60,early=hour>=5&&hour<12.5;
+ let turns=[],shown=[],served=null,next=null,w={},avoid=[],people=null,budget=null,health=false,busy=false,ai=true,round=0;
  const moodOf=id=>pd.moods.find(m=>m.id===id),name=m=>T(m.ar,m.en),FISH=/shrimp|fish|sea|bream|tuna|paella|bianca/;
  const fits=(id,no=w.no||[])=>has(id)&&!((no.includes('fish')||no.includes('veg'))&&FISH.test(id))&&!(no.includes('veg')&&!pd.veg.includes(id)&&!/^(cold|hot|desserts)-/.test(id))&&!(no.includes('spicy')&&pd.spicy.includes(id))&&!(no.includes('red')&&pd.red.includes(id));
  const pool=role=>(role==='drink'?(['breakfast','cafe'].includes(w.mood)?pd.coffee:pd.drink):role==='sweet'?pd.sweet:moodOf(w.mood)[role]).filter(id=>fits(id));
@@ -193,72 +193,77 @@ if(rows.length){
  const feeds=new Map(pd.moods.flatMap(m=>m.big)),swapQ=(x,to)=>Math.max(1,Math.ceil(x.q*(feeds.get(x.id)||1)/(feeds.get(to)||1)));
  const buzz=()=>navigator.vibrate?.(8);
 
+ // Keeps the newest reply in view with the guest's own message just above it.
+ const down=el=>requestAnimationFrame(()=>log.scrollTo({top:Math.max(0,el.offsetTop-(el.previousElementSibling?.className==='me'?el.previousElementSibling.offsetHeight+24:14)),behavior:calm?'auto':'smooth'}));
+ const bubble=(text,me)=>{const p=document.createElement('p');p.className=me?'me':'bot';p.textContent=text;log.append(p);down(p);return p;};
+ // Two things they might say next, right after the reply. They go when anything is said.
+ const chips=l=>{quick.remove();if(!l?.length)return;log.append(quick);quick.innerHTML=l.slice(0,2).map(t=>`<button type="button">${esc(t)}</button>`).join('');};
+ // A kind of food is half an answer: how many comes next, on the phone, so the host is only asked once.
+ let half='';
+ const HOWMANY=T('باهي. كم واحد أنتم؟','Lovely. How many of you?'),counts=()=>[1,2,3,4,5,6,8,10].map(n=>({n,t:n===1?T('أنا بروحي','Just me'):n===2?T('زوز','Two of us'):T(`احني ${n}`,`We are ${n}`)}));
  function hello(){
-  round++;turns=[];opts=[];here=0;avoid=[];people=budget=null;health=busy=false;ai=true;tray.hidden=true;
+  half='';round++;turns=[];shown=[];served=next=null;avoid=[];people=budget=null;health=busy=false;ai=true;tray.hidden=true;anew.hidden=true;pk.classList.remove('going');
   w={mood:null,people:null,kids:0,cap:0,total:null,no:[],side:true,drink:true,sweet:false};
-  const last=Object.keys(store.get('lv-last')||{}).find(has),sunset=sun(today()).set,left=sunset-nowMins();
-  const hi=early?T('صباح الخير.','Good morning.'):hour<16?T('مرحبتين بيكم.','Hello.'):T('مساء النور.','Good evening.'),sky=left>15&&left<150?T(` الغروب اليوم على ${hhmm(sunset)}.`,` Sunset is at ${hhmm(sunset)}.`):'';
-  said.textContent='';note.textContent=`${hi}${last?T(' فرحنا برجعتكم.',' Good to see you again.'):sky} ${T('شن الجو اليوم؟','What is the occasion?')}`;
-  const l=starters();if(last)l[3]=[T('زي آخر مرة','Like last time'),last.split('~')[0]];
-  stage.className='stage start';deck.innerHTML=l.map(([t,id],i)=>`<button type="button" class="tile" style="--i:${i}" data-say="${esc(t)}"><img src="/lavina-house/assets/m/${id}.webp" width="300" height="300" alt=""><span>${esc(t)}</span></button>`).join('');pkPaint();
+  const last=Object.keys(store.get('lv-last')||{}).find(has);
+  log.innerHTML='';chips();bubble(T('في شني خاطركم اليوم؟ اختاروا من هنا، ولا اكتبوا لنا شن تبوا.','What are you in the mood for today? Pick one, or just tell me in your own words.'));
+  // Mornings open on breakfasts, the rest of the day on kinds of food. The last plate is their own last order, or ours to choose.
+  const l=early?starters():[...['grill','sea','italian','light','cafe'].map(m=>[name(moodOf(m)),FACES[m]]),[ANY,'seafood-paella']];if(last)l[l.length-1]=[T('زي آخر مرة','Like last time'),last];
+  choices(l.filter(([,id])=>has(id)||cat.has(id)).map(([t,id])=>({t,id})));log.scrollTop=0;
  }
- const card=(o,i)=>o.wait?`<div class="spin"><i></i><i></i><i></i></div><p>${i?T('نجهّزوا في خيار ثاني','Getting another option ready'):T('لحظة، نختاروا لكم','One moment, choosing for you')}</p>`
-  :`<div class="hd"><h3>${esc(o.title)}</h3><button type="button" data-share aria-label="${T('ابعتوا هذا الخيار لصاحبكم','Send this option to a friend')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8 12 3.5 16.5 8M5 13v6h14v-6"/></svg></button></div>${o.say?`<p class="why">${esc(o.say)}</p>`:''}
-  ${[...(health?[T('عندكم حساسية أو نظام أكل خاص؟ خبّروا فريق الصالة قبل الطلب. الاقتراح ما يضمنش خلو أي طبق من مكوّن معيّن.','Allergy or special diet? Please tell our team before you order. This suggestion does not guarantee any dish is free of an ingredient.')]:[]),...o.notes].map(n=>`<p class="note">${n}</p>`).join('')}
-  <div class="plates${o.plan.length<4&&!health?' few':''}">${o.plan.map((x,n)=>`<button type="button" class="pl ${size(x.id)} ${x.fresh?'new':''}" style="--i:${n}" data-i="${n}"><span class="ph"><img src="${pic(x.id)}" width="200" height="200" alt="">${x.q>1?`<i>${x.q}</i>`:''}</span><b>${esc(nice(x.id))}</b></button>`).join('')}</div>`;
+ // Answers to tap, inside the thread: a plate for a kind of food, a number for how many. They go once anything is said.
+ const choices=l=>{const d=document.createElement('div');d.className='pickers'+(l[0].n?' count':'');
+  d.innerHTML=l.map((x,i)=>`<button type="button" class="${x.n?'num':'tile'}" style="--i:${i}" data-say="${esc(x.t)}"${x.n?` aria-label="${esc(x.t)}"`:''}>${x.id?`<img src="${pic(x.id)}" width="300" height="300" alt="">`:''}<span>${x.n||esc(x.t)}</span></button>`).join('');log.append(d);};
+ const ANY=T('اختاروا لنا','You choose for us'),FACES={breakfast:'breakfast-shakshouka~turkish',grill:'grill-lavina-family-grill-mix',sea:'seafood-grilled-sea-bass',italian:'pizza-regina-pizza',light:'sandwiches-grilled-chicken-baguette',cafe:'desserts-san-sebastian'};
+ // What the guest said, and the host thinking: one small plate with dishes passing over it.
+ function said(text){
+  if(!pk.open)pick();$('.pickers',log)?.remove();chips();tray.hidden=true;anew.hidden=false;pk.classList.add('going');bubble(text,1);
+ }
+ function waiting(){
+  const m=moodOf(w.mood)||pd.moods.find(m=>[...turns].some(t=>t.text.includes(name(m)))),l=(m?[FACES[m.id],...shuffle(m.main)]:shuffle(Object.values(FACES))).filter(has).slice(0,4),d=document.createElement('div');
+  d.className='wait';d.innerHTML=`<span class="pass">${l.map((id,n)=>`<img src="${pic(id)}" width="120" height="120" alt="" style="--i:${n}">`).join('')}</span>${T('نشوفوا لكم…','One moment…')}`;log.append(d);down(d);return d;
+ }
  const order={l:0,m:1,s:2},tidy=p=>p.sort((a,b)=>order[size(a.id)]-order[size(b.id)]);
- // Draws one option without touching the others, so nothing jumps while a guest is looking.
- function put(i){
-  const o=opts[i];let el=deck.children[i];if(!el){el=document.createElement('article');deck.append(el);}
-  if(!o.wait)tidy(o.plan);el.className='card'+(o.wait?' wait':'');el.setAttribute('aria-label',T(`خيار ${i+1}`,`Option ${i+1}`));el.innerHTML=card(o,i);
-  o.plan?.forEach(x=>delete x.fresh);pkPaint();
+ // Draws one table inside the thread. The same one is redrawn when a plate changes.
+ function put(o){
+  tidy(o.plan);
+  o.el.innerHTML=`<header><h3>${esc(o.title)}</h3><button type="button" class="x" data-share aria-label="${T('ابعتوه لصاحبكم','Send to a friend')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8 12 3.5 16.5 8M5 13v6.5h14V13"/></svg></button></header>
+  ${[...(health?[T('عندكم حساسية أو نظام أكل خاص؟ خبّروا فريق الصالة قبل الطلب. الاقتراح ما يضمنش خلو أي طبق من مكوّن معيّن.','Allergy or special diet? Please tell our team before you order. This suggestion does not guarantee any dish is free of an ingredient.')]:[]),...o.notes].map(n=>`<p class="note">${n}</p>`).join('')}
+  <div class="plates">${o.plan.map((x,n)=>`<button type="button" class="pl ${x.fresh?'new':''}" style="--i:${n}" data-i="${n}"><span class="ph"><img src="${pic(x.id)}" width="200" height="200" alt="">${x.q>1?`<i>${x.q}</i>`:''}</span><b>${esc(nice(x.id))}</b></button>`).join('')}</div>
+  <div class="act">${open?`<button class="btn hot take" type="button"${o.plan.length?'':' disabled'}><span>${T('نبوا هذا','We’ll take it')}</span><span data-sum>${money(cost(o.plan))}</span></button>`:`<p data-sum>${money(cost(o.plan))}</p>`}<button class="btn flip" type="button">${T('خيار ثاني','Another option')}</button></div>`;
+  o.plan.forEach(x=>delete x.fresh);
  }
- function lay(){stage.className='stage on';deck.innerHTML='';opts.forEach((_,i)=>put(i));deck.scrollLeft=0;pkPaint();}
- // Everything outside the cards: how many, the two buttons, the suggested replies.
- function pkPaint(){
-  const o=opts[here],ready=o&&!o.wait,on=!!opts.length;
-  act.hidden=!on;$('.take',act).disabled=!ready||!o.plan.length;$('.take',act).hidden=!open;$('[data-sum]',act).textContent=ready?money(cost(o.plan)):'';$('.flip',act).disabled=busy;
-  $('.flip',act).textContent=here===opts.length-1&&opts.length>=MAX?T('من الأول','Back to first'):T('خيار ثاني','Another option');
-  many.hidden=!on||!people;$('b',many).textContent=people===1?T('شخص واحد','1 person'):people===2?T('شخصين','2 people'):T(`${people} ${people>10?'شخص':'أشخاص'}`,`${people} people`);$('[data-less]',many).disabled=people<2;
-  dots.hidden=opts.length<2;dots.innerHTML=opts.map((_,i)=>`<i ${i===here?'class="on"':''}></i>`).join('');
-  if(on)chips(held?.at===here?held.next:ready?o.replies:[]);else if(stage.classList.contains('start'))chips([]);
-  [...deck.children].forEach((c,i)=>on&&c.toggleAttribute('inert',i!==here));
+ // The host replies with a table.
+ function serve(o){
+  $('.card.last',log)?.classList.remove('last');const b=o.say&&bubble(o.say);o.el=document.createElement('article');o.el.className='card last';o.el.o=o;log.append(o.el);put(o);shown.push(o);served=o;chips(o.replies);down(b||o.el);ahead();
  }
- const chips=l=>{const h=l.map(t=>`<button type="button">${esc(t)}</button>`).join('');if(quick.innerHTML!==h){quick.innerHTML=h;quick.scrollLeft=0;}};
- const pkGo=i=>deck.children[i]?.scrollIntoView({behavior:calm?'auto':'smooth',inline:'center',block:'nearest'});
- deck.addEventListener('scroll',()=>{
-  if(!opts.length)return;const mid=deck.getBoundingClientRect(),c=mid.left+mid.width/2;let i=0,d=1e9;[...deck.children].forEach((x,n)=>{const r=x.getBoundingClientRect(),e=Math.abs(r.left+r.width/2-c);if(e<d){d=e;i=n;}});
-  if(i!==here){here=i;tray.hidden=true;pkPaint();ahead();}
- },{passive:true});
 
  const wire=p=>p.map(x=>({id:x.id,q:x.q}));
- function ask(text,x={}){
-  const t=turns.map(y=>({...y})),o=opts[here];if(o&&!o.wait&&t.length&&!t.at(-1).me)t[t.length-1].text=o.say;
-  return api('host',{turns:[...t,{me:true,text}].slice(-10),people,avoid,budget,table:wire(o?.plan||[]),liked:[...new Set([...Object.keys(store.get('lv-last')||{}),...[...cat.keys()].filter(id=>favs.includes(id.split('~')[0]))])].slice(0,12),...x});
- }
+ const ask=(text,x={})=>api('host',{turns:[...turns,{me:true,text}].slice(-10),people,avoid,budget,table:wire(served?.plan||[]),liked:[...new Set([...Object.keys(store.get('lv-last')||{}),...[...cat.keys()].filter(id=>favs.includes(id.split('~')[0]))])].slice(0,12),...x});
  const KIND={other:T('شي مختلف','Something different'),save:T('خيار أخف','A lighter one'),treat:T('خيار أميز','A special one')};
- const option=(r,kind)=>({title:r.title&&!opts.some(o=>o.title===r.title)?r.title:KIND[kind]||T('اخترنا لكم','Our pick'),say:r.say,plan:r.table.filter(x=>has(x.id)),replies:r.replies,notes:r.over?[T('هذا أقرب مجموع لميزانيتكم، بس فوقها شوية.','This is the closest we got. It is a little over your budget.')]:[]});
- // One more option, made while the guest looks at the one before it.
- async function ahead(asked){
-  const n=opts.length;if(!n||n>=MAX||opts[n-1].wait||busy||(!asked&&(!ai||here<n-1)))return;
-  const mine=round,kind=['other','save','treat','other','treat'][n-1];
-  if(!ai){const o=another(kind);if(o){opts.push(o);put(n);}return;}
-  opts.push({wait:true});put(n);let o;
-  try{const r=await ask(T('نبوا نشوفوا خيار ثاني','Can we see another option?'),{table:wire(opts[0].plan),more:kind,had:[...new Set(opts.filter(x=>x.plan).flatMap(x=>x.plan.map(y=>y.id)))]});if(r.by==='ai')o=option(r,kind);else if(mine===round)ai=false;}catch{}
-  if(mine!==round)return;
-  if(!o?.plan.length&&w.people&&w.mood)o=another(kind);
-  if(o?.plan.length){opts[n]=o;put(n);if(here===n)ahead();}
-  else{opts.pop();if(here===n){here=n-1;pkGo(here);}deck.children[n]?.remove();pkPaint();}
+ const option=(r,kind)=>({title:r.title&&!shown.some(o=>o.title===r.title)?r.title:KIND[kind]||T('اخترنا لكم','Our pick'),say:r.say,plan:r.table.filter(x=>has(x.id)),replies:r.replies,notes:r.over?[T('هذا أقرب مجموع لميزانيتكم، بس فوقها شوية.','This is the closest we got. It is a little over your budget.')]:[]});
+ // Another option is made quietly while the guest looks at this one, and only joins the thread when they ask for it.
+ const MORE=T('خيار ثاني','Another option'),kindNow=()=>['other','save','treat'][(shown.length-1)%3];
+ const make=kind=>ask(MORE,{more:kind,had:[...new Set(shown.flatMap(x=>x.plan.map(y=>y.id)))]}).then(r=>r.by==='ai'?option(r,kind):null).catch(()=>null);
+ function ahead(){next=ai&&shown.length<6?{of:served,p:make(kindNow())}:null;}
+ async function flip(){
+  if(busy)return;said(MORE);busy=true;const mine=++round,kind=kindNow(),d=waiting();let o;
+  if(ai)o=await(next?.of===served?next.p:make(kind));else await new Promise(f=>setTimeout(f,calm?0:500));
+  if(mine!==round)return;busy=false;next=null;d.remove();
+  if(!o?.plan.length)o=another(kind);
+  if(!o?.plan.length)return tell(T('ما لقيتش خيار ثاني توا. قولولي شن نبدّل في هذا.','I could not find another one just now. Tell me what to change in this one.'),[T('خلوها أرخص','Make it cheaper'),T('زيدوا حلو','Add dessert')]);
+  turns.push({me:true,text:MORE},{me:false,text:o.say});serve(o);
  }
+ const tell=(text,l)=>{bubble(text);chips(l);};
 
  /* Without the AI */
  function deal(a,thrifty){
-  const p=[],add=(role,n)=>{let l=pool(role);if(thrifty)l=l.sort((x,y)=>cat.get(x).p-cat.get(y).p).slice(0,Math.max(3,l.length/3));l=shuffle(l);for(let i=0;l.length&&i<n;i++){const id=l[i%l.length],x=p.find(y=>y.id===id);if(x)x.q++;else p.push({id,q:1,role});}};
+  const p=[],add=(role,n,kinds)=>{let l=pool(role);if(thrifty)l=l.sort((x,y)=>cat.get(x).p-cat.get(y).p).slice(0,Math.max(3,l.length/3));l=shuffle(l).slice(0,kinds);for(let i=0;l.length&&i<n;i++){const id=l[i%l.length],x=p.find(y=>y.id===id);if(x)x.q++;else p.push({id,q:1,role});}};
   let left=a.people;
   if(a.kids&&!['breakfast','cafe'].includes(a.mood)&&fits(pd.kids)){p.push({id:pd.kids,q:a.kids,role:'kids'});left-=a.kids;}
   const big=moodOf(a.mood).big.filter(([id,n])=>n<=left&&fits(id));
   if(big.length&&Math.random()<.6){const [id,n]=shuffle(big)[0];p.push({id,q:1,role:'big'});left-=n;}
-  add('main',left);if(a.side)add('side',Math.ceil(a.people/3));if(a.drink)add('drink',a.people);if(a.sweet&&a.mood!=='cafe')add('sweet',Math.ceil(a.people/2));
+  // Few kinds, more of each: a table people can take in at a glance.
+  add('main',left,p.length?1:a.people>4?3:2);if(a.side)add('side',Math.ceil(a.people/3),2);if(a.drink)add('drink',a.people,2);if(a.sweet&&a.mood!=='cafe')add('sweet',Math.ceil(a.people/2),1);
   return p;
  }
  // Deals a few hundred tables: the first that uses most of the budget wins, otherwise the closest one under it.
@@ -278,13 +283,15 @@ if(rows.length){
   return {title:name(moodOf(w.mood)),say:T('فيها شي للكل. اضغطوا على أي طبق تبدّلوه.','Something for everyone. Tap any plate to change it.'),plan:best||low,notes,replies:[T('خلوها أرخص','Cheaper'),w.sweet?T('بدون حلو','No dessert'):T('زيدوا حلو','Add dessert')]};
  }
  function another(kind){
-  if(!w.mood||!w.people)return null;const keep={...w},each=cost(opts[0].plan)/w.people;
+  if(!w.mood||!w.people)return null;const keep={...w},each=cost(shown[0].plan)/w.people;
   if(kind==='save')w.cap=Math.max(10,Math.floor(each*.75));
   else{const l=(['breakfast','cafe'].includes(w.mood)?[w.mood]:['grill','sea','italian']).filter(m=>moodOf(m).main.some(id=>fits(id)));w.mood=shuffle(l.filter(m=>m!==w.mood))[0]||w.mood;if(kind==='treat'){w.sweet=true;}}
   const o=arrange();w=keep;return o;
  }
  // Returns an option, or a question with its answers.
  function alone(r,plan){
+  // Not a word about food or people: say so, and leave the table as it is.
+  if(!['mood','people','kids','side','drink','sweet','each','total','change','allergy'].some(k=>r[k]!==null&&r[k]!==undefined&&r[k]!==false&&r[k]!=='')&&!r.no?.length&&!w.any)return {ask:T('هذي ما فهمتهاش مليح. قولولي كم واحد أنتم وشن خاطركم، زي: احني أربعة ونبوا مشاوي.','I did not quite catch that. Tell me how many you are and what you feel like, for example: four of us, grill.'),replies:plan?[T('خلوها أرخص','Make it cheaper'),T('زيدوا حلو','Add dessert')]:[T('زوز، مشاوي','Two of us, grill'),T('احني 4، بحريات','We are 4, seafood')]};
   for(const k of ['mood','people','side','drink','sweet'])if(r[k]!==null)w[k]=r[k];
   w.people??=people;if(r.kids!==null)w.kids=Math.min(r.kids,w.people??20);else if(w.people&&w.kids>=w.people)w.kids=0;
   w.no=[...new Set([...w.no,...r.no])];
@@ -292,92 +299,102 @@ if(rows.length){
   if(w.total&&w.people){w.cap=Math.floor(w.total/w.people);w.total=null;}
   if(plan?.length&&w.people&&['cheaper','richer'].includes(r.change)){const each=cost(plan)/w.people;w.cap=r.change==='cheaper'?Math.max(10,Math.floor(each*.75)):Math.ceil(each*1.4);}
   people=w.people;
-  if(!w.people)return {ask:T('باهي. كم واحد أنتم؟','Lovely. How many of you?'),replies:[T('أنا بروحي','Just me'),T('زوز','Two of us'),T('أربعة','Four of us'),T('ستة','Six of us')]};
-  if(!w.mood)return {ask:T('وشن خاطركم فيه؟','And what do you feel like?'),replies:pd.moods.filter(m=>m.main.some(id=>fits(id))).map(name)};
+  if(!w.people)return {ask:HOWMANY,pick:counts()};
+  if(!w.mood&&w.any)w.mood=shuffle(['grill','sea','italian'].filter(m=>moodOf(m).main.some(id=>fits(id))))[0]||null;
+  if(!w.mood)return {ask:T('وفي شني خاطركم؟','And what are you in the mood for?'),pick:pd.moods.filter(m=>(m.id!=='breakfast'||early)&&m.main.some(id=>fits(id))).map(m=>({t:name(m),id:fits(FACES[m.id])?FACES[m.id]:m.main.find(id=>fits(id))}))};
   return arrange();
  }
 
  async function hear(text){
-  text=text.trim();if(!text||busy)return;
-  if(!pk.open)pick();
-  clearTimeout(later);const before={opts,here},mine=++round,plan=opts[here]?.plan;busy=true;held=null;tray.hidden=true;
-  const sent=ask(text);said.textContent=text;note.textContent='';opts=[{wait:true}];here=0;lay();chips([]);
+  text=text.trim();if(!text||busy)return;said(text);
+  if(half){text=half+T('، ',', ')+text;half='';}
+  const mine=++round,plan=served?.plan;busy=true;next=null;
+  const sent=ask(text);turns.push({me:true,text});const d=waiting();
   let r,bad;try{r=await sent;}catch(e){bad=e.message;}
-  if(mine!==round)return;busy=false;
-  // A question or an answer about something else leaves the options where they were.
-  const back=(line,next)=>{opts=before.opts.filter(o=>!o.wait);here=0;held={at:Math.max(0,Math.min(before.here,opts.length-1)),next};if(opts.length)lay();else{stage.className='stage asks';deck.innerHTML='';pkPaint();}note.textContent=line;chips(next);const i=Math.min(before.here,opts.length-1);if(i>0)pkGo(i);};
-  if(bad)return back(bad,[text]);
+  if(mine!==round)return;busy=false;d.remove();
+  if(bad){turns.pop();return tell(bad,[text]);}
   let o;ai=r.by==='ai';
-  if(ai){health||=r.health;avoid=r.avoid;people=r.people||people;budget=r.budget||budget;o=option(r);if(!o.plan.length)o={ask:r.say,replies:r.replies};}
+  // Asked about something else, the AI often sends the same table back: the words are the whole answer then.
+  const key=p=>p.map(x=>x.id+x.q).sort().join();
+  if(ai){health||=r.health;avoid=r.avoid;people=r.people||people;budget=r.budget||budget;o=option(r);if(!o.plan.length||plan&&key(plan)===key(o.plan))o={ask:r.say,replies:r.replies};}
   else{health||=r.words.allergy;o=alone(r.words,plan);}
-  turns.push({me:true,text},{me:false,text:o.ask||o.say});
-  if(o.ask)return back(o.ask,o.replies);
+  turns.push({me:false,text:o.ask||o.say});
+  // A question, or an answer about something else. The last table stays where it is in the thread.
+  if(o.ask){tell(o.ask,o.replies);if(o.pick)choices(o.pick);return;}
   if(plan)o.plan.forEach(x=>x.fresh=!plan.some(y=>y.id===x.id));
-  opts=[o];here=0;lay();ahead();
+  serve(o);
  }
- function pick(){if(!turns.length&&!opts.length)hello();if(!pk.open)pk.showModal();}
+ function pick(){if(!log.children.length)hello();if(!pk.open)pk.showModal();}
 
  /* Tap a plate: how many, take it off, or put something else there */
  let at=0;
- async function plate(i,n){
-  at=i;const o=opts[here],x=o.plan[i],c=cat.get(x.id),mine=round,key=x.id;
+ async function plate(i){
+  at=i;const o=served,x=o.plan[i],c=cat.get(x.id),mine=round,key=x.id;
   tray.innerHTML=`<div class="hd"><div><h3>${esc(nice(x.id))}</h3><p>${money(c.p*x.q)}${x.why?T('، ',', ')+esc(x.why):''}</p></div><button type="button" class="x" data-shut aria-label="${T('إغلاق','Close')}">×</button></div>
   <div class="alts"><p>${T('بدّلوه بواحد من هذوما','Put one of these instead')}</p><div aria-live="polite">${'<span class="pl"><span class="ph blank"></span></span>'.repeat(3)}</div></div>
-  <div class="more"><div class="qty"><button type="button" data-q="-1" aria-label="${T('نقّصوا','Less')}">−</button><span>${x.q}</span><button type="button" data-q="1" aria-label="${T('زيدوا','More')}">+</button></div><button type="button" class="send" data-see>${T('شوفوا الطبق','See the dish')}</button><button type="button" class="send" data-off>${T('شيلوه','Take it off')}</button></div>`;
-  tray.hidden=false;if(!n)$('[data-shut]',tray).focus({preventScroll:true});
+  <div class="more"><div class="qty"><button type="button" data-q="-1" aria-label="${T('نقّصوا','Less')}">−</button><span>${x.q}</span><button type="button" data-q="1" aria-label="${T('زيدوا','More')}">+</button></div><button type="button" class="send" data-off>${T('شيلوه','Take it off')}</button></div>`;
+  tray.hidden=false;$('[data-shut]',tray).focus({preventScroll:true});
   o.swaps??={};let l=o.swaps[key];
   if(!l){
    if(ai)try{l=(await ask(T(`بدّلوا ${nice(key)}`,`Swap the ${nice(key)}`),{swap:key})).swaps;}catch{}
    if(!l?.length&&x.role&&w.mood)l=shuffle(pool(['big','kids'].includes(x.role)?'main':x.role).filter(id=>!o.plan.some(y=>y.id===id))).slice(0,3).map(id=>({id}));
    o.swaps[key]=l=(l||[]).filter(y=>has(y.id));
   }
-  if(mine!==round||tray.hidden||opts[here]!==o||o.plan[at]!==x)return;
+  if(mine!==round||tray.hidden||served!==o||o.plan[at]!==x)return;
   const box=$('.alts',tray);box.hidden=!l.length;
   $('div',box).innerHTML=l.map((y,k)=>{const d=cat.get(y.id).p*swapQ(x,y.id)-c.p*x.q;return `<button type="button" class="pl" style="--i:${k}" data-to="${y.id}"><span class="ph"><img src="${pic(y.id)}" width="200" height="200" alt=""></span><b>${esc(nice(y.id))}</b><small>${d?T(`${money(Math.abs(d))} ${d>0?'زيادة':'أقل'}`,`${money(Math.abs(d))} ${d>0?'more':'less'}`):T('نفس السعر','Same price')}</small></button>`;}).join('');
  }
  tray.onclick=e=>{
-  const b=e.target.closest('button');if(!b)return;const d=b.dataset,o=opts[here],x=o.plan[at];
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset,o=served,x=o.plan[at];
   if('shut' in d)tray.hidden=true;
-  else if('see' in d)show(cat.get(x.id).r);
-  else if('off' in d){o.plan.splice(at,1);tray.hidden=true;put(here);}
-  else if(d.q){x.q=Math.max(1,Math.min(30,x.q+ +d.q));$('.qty span',tray).textContent=x.q;$('.hd p',tray).textContent=money(cat.get(x.id).p*x.q);put(here);}
-  else if(d.to){const y=o.plan.find(z=>z.id===d.to),q=swapQ(x,d.to);if(y){y.q+=q;o.plan.splice(at,1);}else{x.q=q;x.id=d.to;x.fresh=true;delete x.why;}o.title=T('على ذوقكم','Made your way');o.say='';buzz();tray.hidden=true;put(here);}
+  else if('off' in d){o.plan.splice(at,1);tray.hidden=true;put(o);}
+  else if(d.q){x.q=Math.max(1,Math.min(30,x.q+ +d.q));$('.qty span',tray).textContent=x.q;$('.hd p',tray).textContent=money(cat.get(x.id).p*x.q);put(o);}
+  else if(d.to){const y=o.plan.find(z=>z.id===d.to),q=swapQ(x,d.to);if(y){y.q+=q;o.plan.splice(at,1);}else{x.q=q;x.id=d.to;x.fresh=true;delete x.why;}o.title=T('على ذوقكم','Made your way');buzz();tray.hidden=true;put(o);}
  };
- pk.addEventListener('cancel',e=>{if(!tray.hidden){e.preventDefault();tray.hidden=true;}});
+ const shut=()=>{const on=!tray.hidden;tray.hidden=true;return on;};
+ pk.addEventListener('cancel',e=>{if(shut())e.preventDefault();});
+ // A tap outside the open sheet only closes the sheet.
+ pk.addEventListener('click',e=>{if(!tray.hidden&&!e.target.closest('.tray')){e.stopPropagation();e.preventDefault();shut();}},true);
+ // The phone keyboard covers the bottom of the page: keep the box just above it.
+ const vv=window.visualViewport,fit=()=>{const up=pk.open&&innerHeight-vv.height>120;pk.style.cssText=up?`height:${vv.height}px;max-height:none;margin:0 auto;top:${vv.offsetTop}px;bottom:auto`:'';if(up)log.scrollTop=log.scrollHeight;};
+ if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);pk.addEventListener('close',fit);}
 
  const wide=matchMedia('(hover:hover)').matches;
- $$('.say').forEach(x=>x.onsubmit=e=>{e.preventDefault();const t=x.text.value;if(busy||!t.trim())return;x.reset();if(!wide)x.text.blur();hear(t);if(wide)$('.say input',pk).focus();});
+ $$('.say').forEach(x=>x.onsubmit=e=>{e.preventDefault();const t=x.text.value;if(busy||!t.trim())return;x.reset();if(!wide)x.text.blur();hear(t);if(wide)line.focus();});
  const first=$('.ask-us .quick');first.innerHTML=starters().map(([t])=>`<button type="button">${t}</button>`).join('');
  first.onclick=e=>{const b=e.target.closest('button');if(b){hello();hear(b.textContent);}};
- $('[data-new]',pk).onclick=hello;
+ anew.onclick=()=>{hello();if(wide)line.focus();};
  quick.onclick=e=>{const b=e.target.closest('button');if(b)hear(b.textContent);};
- many.onclick=e=>{
-  const b=e.target.closest('button');if(!b||busy)return;people=Math.max(1,Math.min(60,people+('less' in b.dataset?-1:1)));pkPaint();
-  clearTimeout(later);later=setTimeout(()=>hear(T(`خلوها لـ ${people} أشخاص`,`Make it ${people} people`)),800);
- };
- deck.onclick=e=>{
-  const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.say)hear(b.dataset.say);
+ log.onclick=e=>{
+  const b=e.target.closest('button');if(!b||busy&&!b.dataset.i)return;const c=b.closest('.card');if(c)served=c.o;
+  if(b.dataset.say){const t=b.dataset.say;if(t===ANY)w.any=true;if(!half&&!turns.length&&(t===ANY||pd.moods.some(m=>name(m)===t))){said(t);half=t;bubble(HOWMANY);choices(counts());}else hear(t);}
   else if(b.dataset.i)plate(+b.dataset.i);
+  else if(b.matches('.flip'))flip();
+  else if(b.matches('.take')){served.plan.forEach(x=>{if(has(x.id))cart[x.id]=Math.min(30,(cart[x.id]||0)+x.q);});key=uuid();buzz();draw();pk.close();drawSheet();sheet.showModal();}
   else if('share' in b.dataset){
-   const url=`${location.origin}${base}/menu/?set=${opts[here].plan.map(x=>x.id+'.'+x.q).join(',')}`,text=T('شن رايكم في هذا من لافينا هاوس؟','How about this at Lavina House?');
+   const url=`${location.origin}${base}/menu/?set=${served.plan.map(x=>x.id+'.'+x.q).join(',')}`,text=T('شن رايكم في هذا من لافينا هاوس؟','How about this at Lavina House?');
    if(navigator.share)navigator.share({text,url}).catch(()=>{});else window.open('https://wa.me/?text='+encodeURIComponent(text+' '+url),'_blank','noopener');
   }
  };
- $('.flip',act).onclick=()=>{if(here===opts.length-1&&opts.length<MAX)ahead(true);pkGo(here<opts.length-1?here+1:0);};
- $('.take',act).onclick=()=>{opts[here].plan.forEach(x=>{if(has(x.id))cart[x.id]=Math.min(30,(cart[x.id]||0)+x.q);});key=uuid();buzz();draw();pk.close();drawSheet();sheet.showModal();};
  // An option someone sent: shown first, never dropped straight into the basket.
  const sent=(new URLSearchParams(location.search).get('set')||'').split(',').slice(0,30).map(x=>/^([\w~-]+)\.(\d{1,2})$/.exec(x)).filter(m=>m&&has(m[1])&&+m[2]>0).map(m=>({id:m[1],q:Math.min(30,+m[2])}));
- if(sent.length){hello();note.textContent='';opts=[{title:T('وصلتكم من صاحبكم','From your friend'),say:T('خلوها هكي، أو اضغطوا على أي طبق تبدّلوه.','Keep it as it is, or tap any plate to change it.'),plan:sent,notes:[],replies:[T('خلوها أرخص','Make it cheaper'),T('زيدوا حلو','Add dessert')]}];turns=[{me:false,text:opts[0].say}];lay();pk.showModal();}
+ if(sent.length){hello();$('.pickers',log).remove();log.innerHTML='';anew.hidden=false;ai=false;const say=T('هذا وصلكم من صاحبكم. خلوه هكي، ولا قولولي شن نبدّل.','Your friend sent you this. Keep it as it is, or tell me what to change.');turns=[{me:false,text:say}];serve({title:T('وصلتكم من صاحبكم','From your friend'),say,plan:sent,notes:[],replies:[T('خلوها أرخص','Make it cheaper'),T('زيدوا حلو','Add dessert')]});ai=true;pk.showModal();}
  draw();live();
  setInterval(()=>document.hidden||live(),60000);
  const norm=s=>s.toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْ]/g,'');
  const hay=new Map(rows.map(r=>[r,norm(r.textContent+' '+(r.dataset.options||'')+' '+r.dataset.alt+' '+r.closest('.sec').dataset.name)]));
  // One section of the menu on screen at a time; searching looks through all of them.
  const nav=$('.tabs'),tabs=$$('.tabs a'),strip=$('.tabs .in'),groups=$$('.group'),find=$('.find');let on=groups[0];
- const tab=()=>{groups.forEach(g=>g.hidden=g!==on);tabs.forEach(t=>{if(t.hash!=='#'+on.id)return t.removeAttribute('aria-current');t.setAttribute('aria-current','true');const a=t.getBoundingClientRect(),b=strip.getBoundingClientRect();strip.scrollBy({left:a.left+a.width/2-b.left-b.width/2,behavior:calm?'auto':'smooth'});});};
+ // Phones: one button says where you are and opens every section; next to it, search.
+ const all=$('.where .all'),look=$('.look'),seek=$('.where input'),map=$('#sections'),feats=['first','star','wide'].flatMap(c=>$$('.group .'+c).map(e=>[e,c]));
+ const seeking=yes=>{seek.hidden=!yes;all.hidden=yes;look.setAttribute('aria-expanded',yes);look.setAttribute('aria-label',yes?T('إغلاق البحث','Close search'):T('البحث في المنيو','Search the menu'));};
+ all.onclick=()=>map.showModal();
+ look.onclick=()=>{const yes=seek.hidden;seeking(yes);if(yes)return seek.focus();if(find.value){find.value='';search();scrollTo({top:nav.offsetTop,behavior:'instant'});}look.focus();};
+ seek.oninput=()=>{find.value=seek.value;search();scrollTo({top:$('.cover').offsetHeight,behavior:'instant'});};
+ const tab=()=>{groups.forEach(g=>g.hidden=g!==on);tabs.forEach(t=>{if(t.hash!=='#'+on.id)return t.removeAttribute('aria-current');t.setAttribute('aria-current','true');const a=t.getBoundingClientRect(),b=strip.getBoundingClientRect();strip.scrollBy({left:a.left+a.width/2-b.left-b.width/2,behavior:calm?'auto':'smooth'});});
+  $$('a',map).forEach(a=>{const here=a.hash==='#'+on.id;a.toggleAttribute('aria-current',here);if(here){a.setAttribute('aria-current','true');$('img',all).src=$('img',a).src;$('b',all).textContent=$('b',a).textContent;$('small',all).textContent=$('small',a).textContent;}});};
  const search=()=>{
-  const q=norm(find.value).split(/\s+/).filter(Boolean);$('.house').hidden=!!q.length;
+  const q=norm(find.value).split(/\s+/).filter(Boolean);$('.house').hidden=!!q.length;feats.forEach(([e,c])=>e.classList.toggle(c,!q.length));if(seek.value!==find.value)seek.value=find.value;if(q.length)seeking(true);
   rows.forEach(r=>r.hidden=!q.every(w=>hay.get(r).includes(w)));
   $$('.sec').forEach(s=>s.hidden=!$('.item:not([hidden])',s));
   $('.none').hidden=rows.some(r=>!r.hidden);document.body.classList.toggle('finding',!!q.length);
@@ -387,13 +404,12 @@ if(rows.length){
  function go(hash){
   if(hash==='#pick')return pick();
   const t=hash.length>1&&document.getElementById(hash.slice(1)),g=t&&t.closest('.group');if(!g)return;
-  if(find.value){find.value='';search();}
+  if(find.value){find.value='';search();}seeking(false);
   on=g;tab();t.scrollIntoView({behavior:'instant',block:'start'});if(t.classList.contains('item'))show(t);
  }
- $$('.tabs a,.jump a,.next').forEach(a=>a.onclick=e=>{e.preventDefault();history.replaceState(null,'',a.hash);go(a.hash);});
+ $$('.tabs a,.jump a,.next,#sections a').forEach(a=>a.onclick=e=>{e.preventDefault();map.close();history.replaceState(null,'',a.hash);go(a.hash);});
  tab();go(location.hash);addEventListener('hashchange',()=>go(location.hash));
  // Room for the floating bar only once the tabs reach the top.
- const belt=$('.in',nav),last=()=>nav.classList.toggle('end',belt.scrollWidth-belt.clientWidth-Math.abs(belt.scrollLeft)<8);belt.addEventListener('scroll',last,{passive:true});last();
  const stick=()=>nav.classList.toggle('stuck',$('.cover').getBoundingClientRect().bottom<66);addEventListener('scroll',stick,{passive:true});stick();
 }
 

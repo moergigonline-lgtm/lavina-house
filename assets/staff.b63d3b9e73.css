@@ -1,3 +1,5 @@
+/* The till screen stays plain white. */
+:root{--paper:#fff}
 body{background:#fff;font-size:16px;line-height:1.6}
 [hidden]{display:none!important}
 #login{min-height:100dvh;display:grid;place-items:center;background:var(--ink);padding:24px}#login form{background:#fff;border-radius:5px;padding:32px;width:min(400px,100%)}#login img{width:200px}
