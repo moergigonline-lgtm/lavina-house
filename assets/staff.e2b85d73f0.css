@@ -15,7 +15,7 @@ body{background:#fff;font-size:16px;line-height:1.6}
 .slip ul{list-style:none;margin:0;padding:10px 0;border-block:1px solid var(--line);font-size:18px}.tel{display:inline-block;padding:4px 6px;color:var(--ember-dark)}
 .note{background:#fff0c2;border-radius:10px;padding:8px 12px;font-weight:600}.tot{display:flex;justify-content:space-between;font:400 21px/1.4 Alexandria,sans-serif}.tot em{font-style:normal;color:#0a6b35}
 .aw{font-size:15px;font-weight:600}.aw.ok{color:#0a6b35}.aw.bad{color:#b01212}.aw.wait{color:#8a4b00}.aw.mute{color:var(--soft);font-weight:400}
-.acts{display:flex;flex-wrap:wrap;gap:8px}.acts button,.rows button{min-height:48px;border-radius:5px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;padding:0 18px;font-weight:600}.acts button:not(.pale){flex:1 1 40%}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acts>:last-child:nth-child(odd){grid-column:1/-1}.acts button,.rows button{min-height:48px;border-radius:5px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;padding:0 18px;font-weight:600}.acts button{padding:0 8px}
 .acts .pay,.rows .pay{background:var(--ember);border-color:var(--ember)}.acts .pale,.rows .pale{background:none;color:var(--ink);border-color:#bab4b1;font-weight:400}button:disabled{opacity:.5}
 .rows>div{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 8px;border-bottom:1px solid var(--line)}.rows>div>b{font:400 22px/1.2 Alexandria,sans-serif;min-width:64px}.rows>div>span:first-of-type{flex:1 1 220px}.rows .fresh{background:#fff0e8}.rows .out span{text-decoration:line-through;color:var(--soft)}
 .price input{width:92px;min-height:48px;border:1.5px solid #8d8785;border-radius:12px;padding:0 12px}
