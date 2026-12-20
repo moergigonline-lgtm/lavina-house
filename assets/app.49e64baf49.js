@@ -131,11 +131,14 @@ if(rows.length){
  const f=$('form',sheet),me=store.get('lv-me')||{};
  f.name.value=me.name||'';f.phone.value=me.phone||'';f.table_no.value=store.get('lv-table',sessionStorage)||'';
  if(!f.table_no.value&&store.get('lv-kind')==='pickup')f.kind.value='pickup';
- const kind=()=>{const dine=f.kind.value==='dine_in';$('[data-table]',f).hidden=!dine;f.table_no.required=dine;f.phone.required=!dine;$('[data-hint]',f).textContent=dine?T('اختياري. الكاش باك ينضاف بروحه بعد الدفع.','Optional. Cashback is added by itself after you pay.'):T('الكاش باك ينضاف بعد الدفع، ونكلّموكم عليه لما يجهز الطلب.','Cashback is added after you pay, and we call this number when the order is ready.');};
+ // A scanned table code already says where they sit.
+ let seated=!!f.table_no.value;const atTable=$('[data-at]',f),showTable=()=>{const dine=f.kind.value==='dine_in';atTable.hidden=!dine||!seated;$('[data-table]',f).hidden=!dine||seated;$('span',atTable).textContent=T('الطاولة ','Table ')+f.table_no.value;};
+ $('button',atTable).onclick=()=>{seated=false;showTable();f.table_no.focus();};
+ const kind=()=>{const dine=f.kind.value==='dine_in';showTable();f.table_no.required=dine;f.phone.required=!dine;$('[data-hint]',f).textContent=dine?T('اختياري. الكاش باك ينضاف بروحه بعد الدفع.','Optional. Cashback is added by itself after you pay.'):T('الكاش باك ينضاف بعد الدفع، ونكلّموكم عليه لما يجهز الطلب.','Cashback is added after you pay, and we call this number when the order is ready.');};
  $$('[name=kind]',f).forEach(x=>x.onchange=kind);kind();
  const cardStep=club(f,T('كمّلوا الطلب','Continue your order'));
  f.onsubmit=async e=>{
-  e.preventDefault();const b=$('[type=submit]',f),err=$('.err',f);err.textContent='';b.disabled=true;
+  e.preventDefault();const b=$('[type=submit]',sheet),err=$('.err',sheet);err.textContent='';b.disabled=true;
   if(!await cardStep()){b.disabled=false;return;}
   try{
    store.set('lv-me',{name:f.name.value,phone:f.phone.value});
@@ -396,12 +399,15 @@ if(rows.length){
 
 /* Table booking */
 /* The Lavina card: the number earns cashback, and a guest without a card can get one without leaving the order. */
+function digits(s){return s.replace(/[^\d٠-٩]/g,'').length;}
 const joinBox=$('#join'),jf=joinBox&&$('form',joinBox);
 // Resolves to 'card', 'skip' or 'back' once the sheet closes.
 function getCard({name='',phone='',next='',skip=''}={}){
  return new Promise(done=>{
   let end='back';
   const ready=$('.ready',joinBox),b=$('[type=submit]',jf),no=$('[data-skip]',jf),err=$('.err',jf);
+  // Already typed in the order? Then it is one tap.
+  const quick=!!name.trim()&&digits(phone)>=9,line=$('.known',jf);jf.classList.toggle('quick',quick);line.hidden=!quick;$('span',line).textContent=`${name}${T('،',',')} ${phone}`;$('[data-edit]',line).onclick=()=>{jf.classList.remove('quick');line.hidden=true;jf.name.focus();};
   jf.hidden=false;ready.hidden=true;err.textContent='';b.disabled=false;jf.name.value=name;jf.phone.value=phone;
   no.hidden=!skip;no.textContent=skip;no.onclick=()=>{end='skip';joinBox.close();};
   jf.onsubmit=async e=>{
@@ -413,7 +419,7 @@ function getCard({name='',phone='',next='',skip=''}={}){
     const w=$('[data-wallet]',ready);w.hidden=!r.link;if(r.link)w.href=r.link;
     const on=$('[data-next]',ready);on.textContent=next||T('تمام','Done');on.onclick=()=>joinBox.close();
     jf.hidden=true;ready.hidden=false;on.focus();
-   }catch(x){err.textContent=x.message;b.disabled=false;}
+   }catch(x){err.textContent=x.message;b.disabled=false;jf.classList.remove('quick');line.hidden=true;}
   };
   $('.x',joinBox).onclick=()=>joinBox.close();joinBox.onclick=e=>{if(e.target===joinBox)joinBox.close();};
   joinBox.onclose=()=>done(end);joinBox.showModal();
@@ -423,7 +429,7 @@ $$('[data-card]').forEach(b=>b.onclick=()=>getCard(store.get('lv-me')||{}));
 // The number step inside an order or booking. Returns a check to run before sending: false means the guest went back.
 function club(f,next){
  const box=$('.club',f),tel=f.phone,note=$('[data-club]',box),get=$('[data-join]',box),known=new Map();let asked=false,timer;
- const say=c=>{box.classList.toggle('yes',c===true);note.textContent=c===true?T('رقمكم عنده بطاقة. الكاش باك ينضاف بعد الدفع.','This number has a card. Cashback is added after you pay.'):c===false&&tel.value.trim()?T('ما فيش بطاقة على هذا الرقم بعد.','No card on this number yet.'):'';get.hidden=c===true;};
+ const say=c=>{box.classList.toggle('yes',c===true);note.textContent=c===true?T('رقمكم عنده بطاقة. الكاش باك ينضاف بعد الدفع.','This number has a card. Cashback is added after you pay.'):c===false&&tel.value.trim()?T('ما فيش بطاقة على هذا الرقم بعد.','No card on this number yet.'):'';get.hidden=c===true;get.textContent=c===false&&tel.value.trim()?T('خذوا البطاقة','Get the card'):T('ما عنديش بطاقة','I don’t have a card');};
  const look=async()=>{
   const p=tel.value.trim();
   if(!known.has(p)){
@@ -433,9 +439,10 @@ function club(f,next){
   }
   if(tel.value.trim()===p)say(known.get(p));return known.get(p);
  };
- const full=()=>tel.value.replace(/[^\d٠-٩]/g,'').length>=9;
+ const full=()=>digits(tel.value)>=9;
  const take=async o=>{const r=await getCard({name:f.name.value,phone:tel.value,...o});if(r==='card'){const me=store.get('lv-me');tel.value=me.phone;f.name.value||=me.name;known.set(tel.value.trim(),true);say(true);}return r;};
  tel.addEventListener('input',()=>{clearTimeout(timer);say(null);if(full())timer=setTimeout(look,500);});
+ tel.addEventListener('blur',()=>{if(tel.value.trim()&&!full())note.textContent=T('الرقم ناقص. اكتبوه كامل، مثلاً 0912345678.','That number is too short. Write it in full, like 0912345678.');});
  get.onclick=()=>take({});if(full())look();
  return async()=>{
   if(asked||await look()!==false)return true;
@@ -448,29 +455,55 @@ const bf=$('#book-form');
 if(bf){
  const cfg=bf.dataset,q=new URLSearchParams(location.search),mins=t=>t.split(':').reduce((h,m)=>h*60+ +m),me=store.get('lv-me')||{};let key=uuid();
  bf.name.value=me.name||'';bf.phone.value=me.phone||'';
- bf.date.min=today();bf.date.max=new Date(libya().getTime()+(cfg.days-1)*864e5).toISOString().slice(0,10);
- bf.date.value=/^\d{4}-\d\d-\d\d$/.test(q.get('date')||'')&&q.get('date')>=today()?q.get('date'):today();
- const seat=store.get('lv-seat')||{};if(seat.party)bf.party.value=seat.party;
+ const ahead=n=>new Date(libya().getTime()+n*864e5).toISOString().slice(0,10),seat=store.get('lv-seat')||{};
+ if(seat.party)bf.party.value=seat.party;
  const area=q.get('area')||seat.area;if(['terrace','indoor','vip','any'].includes(area))bf.area.value=area;
- function times(want){
-  const day=bf.date.value||today(),set=sun(day).set,list=[];
-  for(let m=mins(cfg.from);m<=mins(cfg.to);m+=30)if(day>today()||m>nowMins()+30)list.push(m);
+ const free=day=>{const l=[];for(let m=mins(cfg.from);m<=mins(cfg.to);m+=30)if(day>today()||m>nowMins()+30)l.push(m);return l;};
+ const say=(day,o)=>new Date(day+'T12:00:00Z').toLocaleDateString(T('ar-LY-u-nu-latn','en-GB'),{timeZone:'UTC',...o}),part=m=>m<720?0:m<1020?1:2;
+ // Too late for today: start on tomorrow.
+ const first=free(today()).length?0:1,days=Array.from({length:cfg.days-first},(_,i)=>ahead(i+first)),strip=$('.days',bf);
+ const wish=days.includes(q.get('date'))?q.get('date'):days[0];
+ strip.innerHTML=days.map(d=>`<label><input type="radio" name="date" value="${d}" ${d===wish?'checked':''} aria-label="${say(d,{weekday:'long',day:'numeric',month:'long'})}"><span><small>${d===today()?T('اليوم','Today'):d===ahead(1)?T('غدوة','Tomorrow'):say(d,{weekday:T('long','short')})}</small><b>${+d.slice(8)}</b><small>${say(d,{month:T('long','short')})}</small></span></label>`).join('');
+ const page=b=>strip.scrollBy({left:b*(T(-1,1))*strip.clientWidth,behavior:calm?'auto':'smooth'});
+ $$('[data-go]',bf).forEach(b=>b.onclick=()=>page(+b.dataset.go));
+ const ends=()=>{const x=Math.abs(strip.scrollLeft);$('[data-go="-1"]',bf).disabled=x<4;$('[data-go="1"]',bf).disabled=x+strip.clientWidth>strip.scrollWidth-4;};strip.onscroll=ends;ends();
+ let slot=null,shown=null;const on=$('[data-on]',bf);
+ function times(open){
+  const day=bf.date.value,list=free(day),set=sun(day).set,has=[0,1,2].map(p=>list.some(m=>part(m)===p));
   // The table worth asking for: seated 15 to 45 minutes before the sun goes down.
-  const best=list.find(m=>set-m>=15&&set-m<45);
-  $('[data-sunset-note]').textContent=T(`الغروب يومها الساعة ${hhmm(set)}`,`Sunset that day is at ${hhmm(set)}`);
-  $('.times').innerHTML=list.map(m=>`<label class="${m===best?'sunset':''}"><input type="radio" name="time" value="${hhmm(m)}" required ${want==='sunset'&&m===best?'checked':''}><span>${hhmm(m)}${m===best?`<small>${T('وقت الغروب','Sunset')}</small>`:''}</span></label>`).join('')||`<p>${T('ما عادش فيه أوقات اليوم. اختاروا يوم ثاني.','No times left today. Pick another day.')}</p>`;
+  const best=list.find(m=>set-m>=15&&set-m<45);if(!list.includes(slot))slot=null;
+  shown=open??shown??part(slot??best??1140);if(!has[shown])shown=has.lastIndexOf(true);
+  $$('[data-part]',bf).forEach((b,i)=>{b.disabled=!has[i];b.setAttribute('aria-pressed',i===shown);});
+  $('.times',bf).innerHTML=list.filter(m=>part(m)===shown).map(m=>`<label class="${m===best?'sunset':''}"><input type="radio" name="time" value="${hhmm(m)}" ${m===slot?'checked':''}><span>${hhmm(m)}${m===best?`<small>${T('الغروب','Sunset')}</small>`:''}</span></label>`).join('');
+  on.hidden=slot===null;
  }
- times(q.get('sunset')&&'sunset');
- // Too late for today: start on tomorrow instead of an empty list.
- if(!$('.times input')&&bf.date.value===today()){bf.date.value=new Date(libya().getTime()+864e5).toISOString().slice(0,10);times();}
- bf.date.onchange=()=>times();
+ if(q.get('sunset'))slot=free(wish).find(m=>sun(wish).set-m>=15&&sun(wish).set-m<45)??null;
+ times();strip.onchange=()=>times();
+ $$('[data-part]',bf).forEach(b=>b.onclick=()=>times(+b.dataset.part));
+ const guests=()=>Math.max(1,Math.min(+bf.party.max,Math.round(+bf.party.value)||1));
+ $$('[data-g]',bf).forEach(b=>b.onclick=()=>{bf.party.value=guests()+ +b.dataset.g;bf.party.value=guests();});bf.party.onchange=()=>bf.party.value=guests();
+ // Two short steps. The phone's own back button goes back one step, not off the page.
+ function step(n,move=true){
+  $$('[data-step]',bf).forEach(x=>x.hidden=+x.dataset.step!==n);$('.back',bf).hidden=n===1;
+  $('[data-title]',bf).textContent=n===1?T('متى تجوا؟','When are you coming?'):T('باسم من؟','Who is it for?');$('[data-count]',bf).textContent=T(`خطوة ${n} من 2`,`Step ${n} of 2`);$$('.stepper i',bf).forEach((x,i)=>x.classList.toggle('on',i<n));
+  if(n===2){const p=guests();$('[data-when] span',bf).textContent=`${say(bf.date.value,{weekday:'long',day:'numeric',month:'long'})}، ${hhmm(slot)}، ${T(p===1?'شخص واحد':p===2?'شخصين':p<11?p+' أشخاص':p+' شخص',p===1?'1 guest':p+' guests')}`.replaceAll('،',T('،',','));}
+  else times();
+  if(move){$('[data-title]',bf).focus({preventScroll:true});scrollTo({top:bf.getBoundingClientRect().top+scrollY-96,behavior:calm?'auto':'smooth'});}
+ }
+ const forward=()=>{if(slot===null)return;history.pushState({step:2},'');step(2);};
+ $('.times',bf).addEventListener('change',e=>{slot=mins(e.target.value);on.hidden=false;});
+ // A tap moves on by itself. Arrow keys only choose, then Continue.
+ $('.times',bf).addEventListener('click',e=>{if(e.target.matches('input')&&e.detail){slot=mins(e.target.value);setTimeout(forward,calm?0:160);}});
+ on.onclick=forward;$$('[data-back]',bf).forEach(b=>b.onclick=()=>history.state?.step===2?history.back():step(1));
+ onpopstate=e=>step(e.state?.step===2&&slot!==null?2:1);if(history.state?.step)history.replaceState(null,'');
+ bf.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-step="1"] input')){e.preventDefault();e.target.blur();forward();}});
  const cardStep=club(bf,T('كمّلوا الحجز','Continue booking'));
  bf.onsubmit=async e=>{
   e.preventDefault();const b=$('[type=submit]',bf),err=$('.err',bf);err.textContent='';b.disabled=true;
   if(!await cardStep()){b.disabled=false;return;}
   try{
    store.set('lv-me',{name:bf.name.value,phone:bf.phone.value});
-   const d=Object.fromEntries(new FormData(bf)),r=await api('table',{...d,party:+d.party,request_key:key});
+   const d={...Object.fromEntries(new FormData(bf)),time:hhmm(slot)},r=await api('table',{...d,party:+d.party,request_key:key});
    store.set('lv-seat',{party:+d.party,area:d.area});visited({token:r.token,b:true,at:Date.parse(d.date+'T'+d.time+':00+02:00')});
    location.href=`/lavina-house/o/${r.token}?b${en?'&en':''}`;
   }catch(x){err.textContent=x.message;b.disabled=false;key=uuid();}
@@ -504,24 +537,28 @@ if(live){
   };
  };
  if('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)api('push').then(j=>{pushKey=j.key;wire();}).catch(()=>{});
+ // The moment it is all for: paid, and the cashback is already on the card.
+ const paid=(o,sum)=>`<div class="paid"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24"/><path d="m15 24.500 6.500 6.500L33.500 18"/></svg><h1>${t(`وصل الدفع، شكراً ${esc(o.name)}`,`Paid. Thank you, ${esc(o.name)}`)}</h1>${o.cash?`<p>${o.cash==='done'?t(`انحسبت ${m(sum)} على بطاقتكم، والكاش باك صار فيها.`,`${m(sum)} counted on your card. Your cashback is there now.`):t(`${m(sum)} في الطريق لبطاقتكم.`,`${m(sum)} is on its way to your card.`)}</p><img src="/lavina-house/assets/card-new.webp" width="1000" height="580" alt="${t('بطاقة لافينا هاوس','The Lavina House card')}">`:''}</div>`;
  const order=o=>{
   const flow=[['new',t('وصل الطلب','Received')],['preparing',t('في المطبخ','In the kitchen')],['ready',o.kind==='pickup'?t('جاهز للاستلام','Ready to collect'):t('جاي لطاولتكم','On its way')],['served',t('بالهناء','Enjoy')]],at=flow.findIndex(x=>x[0]===o.status);
-  return `<p>${o.kind==='pickup'?t('استلام من المطعم','Pickup from the restaurant'):t(`الطاولة ${o.table_no}`,`Table ${o.table_no}`)}</p><h1>${o.status==='cancelled'?t('انلغى الطلب','Order cancelled'):t(`شكراً ${esc(o.name)}، رقم طلبكم`,`Thank you ${esc(o.name)}, your order number`)}</h1><span class="num">${o.number}</span>
+  const good=o.paid&&o.status!=='cancelled';
+  return `${good?paid(o,o.total)+rate():''}<p>${o.kind==='pickup'?t('استلام من المطعم','Pickup from the restaurant'):t(`الطاولة ${o.table_no}`,`Table ${o.table_no}`)}</p>${good?`<h2>${t('رقم طلبكم','Your order number')}</h2>`:`<h1>${o.status==='cancelled'?t('انلغى الطلب','Order cancelled'):t(`شكراً ${esc(o.name)}، رقم طلبكم`,`Thank you ${esc(o.name)}, your order number`)}</h1>`}<span class="num">${o.number}</span>
   ${o.status==='cancelled'?`<p>${t('كلّموا فريق الصالة لو تحتاجوا مساعدة.','Please speak to our team if you need help.')}</p>`:`<ol class="steps">${flow.map((x,i)=>`<li class="${i<=at?'on':''}">${x[1]}</li>`).join('')}</ol>`}
   ${o.lines.map(l=>`<div class="line"><span>${l.qty} × ${esc(E?l.en:l.ar)}</span><span>${m(l.price*l.qty)}</span></div>`).join('')}<p class="sum" style="margin-top:16px"><span>${t('المجموع','Total')}</span><span>${m(o.total)}</span></p>
-  <p style="margin:18px 0 26px">${o.paid?t('تم الدفع. لو رقمكم مسجّل في بطاقة لافينا، المبلغ ينحسب عليها بروحه.','Paid. If your number has a Lavina card, this total counts towards it automatically.'):t('الدفع في المطعم.','Pay at the restaurant.')}</p>${o.paid&&o.status!=='cancelled'?rate():''}${!o.paid&&['new','preparing'].includes(o.status)?tell:''}<a class="btn" href="${E?'/lavina-house/en':'/lavina-house'}/menu/">${t('زيدوا طلب ثاني','Order something else')}</a>`;
+  ${good?'':`<p style="margin:18px 0 26px">${t('الدفع في المطعم.','Pay at the restaurant.')}</p>`}${!o.paid&&['new','preparing'].includes(o.status)?tell:''}<a class="btn" href="${E?'/lavina-house/en':'/lavina-house'}/menu/">${t('زيدوا طلب ثاني','Order something else')}</a>`;
  };
  const booking=o=>{
   const when=new Date(o.start_at).toLocaleString(E?'en-GB':'ar-LY-u-nu-latn',{timeZone:'Africa/Tripoli',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hour12:false});
   const s={requested:[t('وصلنا طلب الحجز','We have your request'),t('فريقنا يأكد لكم الطاولة. خلّوا هذه الصفحة عندكم، الحالة تتحدّث فيها.','Our team will confirm your table. Keep this page: it updates by itself.')],confirmed:[t('طاولتكم محجوزة','Your table is booked'),t('نستنوا فيكم.','See you then.')],arrived:[t('مرحبتين بيكم','Welcome'),''],done:[t('شكراً لزيارتكم','Thank you for coming'),''],cancelled:[t('انلغى الحجز','Booking cancelled'),''],no_show:[t('انتهى الحجز','Booking closed'),'']}[o.status];
   const area={terrace:t('التراس','Terrace'),indoor:t('الصالة الداخلية','Indoors'),vip:t('صالة VIP','VIP lounge'),any:t('أي مكان متاح','Any area')}[o.area];
-  return `<h1>${s[0]}</h1><p class="lead" style="margin:14px 0 26px">${s[1]}</p><div class="line"><span>${t('الموعد','When')}</span><b>${when}</b></div><div class="line"><span>${t('الأشخاص','Guests')}</span><b>${o.party}</b></div><div class="line"><span>${t('المكان','Area')}</span><b>${area}</b></div>${o.status==='done'?rate():o.status==='requested'?tell:''}<div class="row" style="margin-top:28px"><a class="btn hot" href="${E?'/lavina-house/en':'/lavina-house'}/menu/">${t('تصفّحوا المنيو','See the menu')}</a>${['requested','confirmed'].includes(o.status)?`<button class="btn" data-cancel>${t('إلغاء الحجز','Cancel booking')}</button>`:''}</div><p class="err" role="alert"></p>`;
+  const good=o.status==='done'&&o.bill;
+  return `${good?paid(o,o.bill)+rate():`<h1>${s[0]}</h1><p class="lead" style="margin:14px 0 26px">${s[1]}</p>`}<div class="line"><span>${t('الموعد','When')}</span><b>${when}</b></div><div class="line"><span>${t('الأشخاص','Guests')}</span><b>${o.party}</b></div><div class="line"><span>${t('المكان','Area')}</span><b>${area}</b></div>${o.status==='done'?good?'':rate():o.status==='requested'?tell:''}<div class="row" style="margin-top:28px"><a class="btn hot" href="${E?'/lavina-house/en':'/lavina-house'}/menu/">${t('تصفّحوا المنيو','See the menu')}</a>${['requested','confirmed'].includes(o.status)?`<button class="btn" data-cancel>${t('إلغاء الحجز','Cancel booking')}</button>`:''}</div><p class="err" role="alert"></p>`;
  };
  let last='';
  const load=async()=>{
   try{const o=await api((b?'table/':'order/')+token),h=b?booking(o):order(o);if(h!==last){live.innerHTML=last=h;wire();
    const c=$('[data-cancel]');if(c)c.onclick=async()=>{if(!confirm(t('تلغوا الحجز؟','Cancel this booking?')))return;try{await api('table/'+token,{});load();}catch(x){$('.err',live).textContent=x.message;}};}
-   if(['served','cancelled','done','no_show'].includes(o.status)&&(b||o.paid||o.status==='cancelled'))return;}
+   if(['served','cancelled','done','no_show'].includes(o.status)&&(b||o.paid||o.status==='cancelled')&&o.cash!=='wait')return;}
   catch(x){if(!last)live.innerHTML=`<h1>${esc(x.message)}</h1>`;if(x.code==='not_found')return;}
   setTimeout(load,b?20000:7000);
  };

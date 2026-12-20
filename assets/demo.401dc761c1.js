@@ -19,7 +19,7 @@ async function state(){
   bookings:[b('خالد','218910000001',6,'terrace','requested',26),b('نادية','218910000002',4,'indoor','confirmed',28),b('عائلة المبروك','218910000004',18,'vip','requested',50)]};
 }
 const save=s=>localStorage.setItem(KEY,JSON.stringify(s));
-const seen=o=>({...o,paid:!!o.paid_at});
+const cash=o=>({cash:o.award?.status==='done'?'done':null}),seen=o=>({...o,paid:!!o.paid_at,...cash(o)});
 const award=(s,x,amount)=>x.award=!x.phone?null:{status:s.cards.includes(x.phone)?'done':'no_card',amount};
 
 async function handle(path,b){
@@ -44,7 +44,7 @@ async function handle(path,b){
   const x={id:id(),token:token(),start_at:new Date(`${b.date}T${b.time}:00+02:00`).toISOString(),party:b.party,area:b.area,name:b.name.trim(),phone:p,note:b.note||null,status:'requested',bill:null,award:null};
   s.bookings.push(x);return done(x);
  }
- if(m=/^table\/(\w+)$/.exec(path)){const x=s.bookings.find(o=>o.token===m[1])||fail('not_found');if(b)x.status='cancelled';return done(x);}
+ if(m=/^table\/(\w+)$/.exec(path)){const x=s.bookings.find(o=>o.token===m[1])||fail('not_found');if(b)x.status='cancelled';return done({...x,...cash(x)});}
  if(path==='host')return {by:'words',words:readWords(b.turns.at(-1).text)};
  if(path==='push')return {key:null};
  if(path==='staff/board'){
