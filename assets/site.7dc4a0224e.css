@@ -380,3 +380,10 @@ html:has(>.has-bar){scroll-padding-top:0}.group{scroll-margin-top:52px}
 @media(prefers-reduced-motion:reduce){.slide2,.pane,#basket .pick:before,.fresh .line{transition:none;animation:none}.has-bar dialog:is(#basket,#dish)[open]{animation:none}.club .cl-card:after{display:none}}
 /* The whole card, under the number it belongs to */
 .club .cl-card{order:9;width:min(235px,72%);justify-self:center;border-radius:7px;background:none;box-shadow:0 22px 44px #0007}.cl-get{width:100%;font-size:16px}#basket .cl-get{background:#ffffff17;border-color:#ffffff33;color:#fff}
+
+/* Booking, order status and card pages: the same night as the menu */
+.night{background:#03090d;color:#fff}.night :is(main,footer){--paper:#03090d;--ink:#fff;--soft:#ffffffa8;--line:#ffffff24;--pill:#ffffff17;--on:#03090d;color:#fff}.night main{background:#03090d}
+.night .cover{background:#03090d}.night .cover:after{background:linear-gradient(#03090d59,#03090d1a 35%,#03090dd9 82%,#03090d)}
+.night :is(.field input,.extra textarea){background:#ffffff12;border-color:#ffffff33;color:#fff}.night .field input::placeholder{color:#ffffff73}.night :is(.field input,.extra textarea):focus{border-color:#f0a77c;box-shadow:0 0 0 1px #f0a77c;outline:0}.night .field input:autofill{-webkit-text-fill-color:#fff;box-shadow:0 0 0 99px #1b262d inset}
+.night .qty button{background:#ffffff17;border-color:#ffffff33;color:#fff}.night :is(.pick,.days) span{border-color:#ffffff33;background:#ffffff0a}.night :is(.pick,.days) input:checked+span,.night .parts [aria-pressed=true]{background:#fff;border-color:#fff;color:#03090d}.night .pick .sunset span{border-color:#e0622a}
+.night main .btn:not(.hot){border-color:#ffffff40;background:#ffffff12;color:#fff}.night .err{color:#ffb38a}.night .known{font:300 19px/1.5 Alexandria,sans-serif}.night .chg{font-family:Plex,sans-serif}.night .paid img{box-shadow:0 22px 44px #000a,0 0 0 1px #ffffff24}.night .preview a{color:#f0a77c}
