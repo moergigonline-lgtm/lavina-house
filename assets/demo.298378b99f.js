@@ -14,9 +14,9 @@ async function state(){
  const o=(number,name,phone,table_no,status,mins,pick,paid)=>{const lines=pick.map(([i,qty])=>({id:ids[i],...m[ids[i]],qty})).filter(l=>l.price),total=lines.reduce((a,l)=>a+l.price*l.qty,0);return {id:id(),token:token(),number,kind:table_no?'dine_in':'pickup',table_no,name,phone,note:null,lines,total,status,paid_at:paid?ago(mins-30):null,created_at:ago(mins),award:paid?{status:'done',amount:total}:null};};
  const b=(name,phone,party,area,status,h)=>({id:id(),token:token(),name,phone,party,area,status,start_at:soon(h),note:null,bill:null,award:null});
  // Sample guests, with numbers that belong to nobody.
- return {at:now(),n:104,ordering:true,items:{},cards:['218921112233','218910000001','218910000002'],
+ const fresh={at:now(),n:104,ordering:true,items:{},cards:['218921112233','218910000001','218910000002'],
   orders:[o(101,'سالم','218910000001',4,'served',55,[[2,2],[40,1],[90,2]],true),o(102,'هدى','218910000002',11,'served',34,[[60,2],[12,1]]),o(103,'أبوبكر','218910000003',7,'preparing',12,[[75,1],[30,2]]),o(104,'مريم','218910000002',null,'new',3,[[55,2]])],
-  bookings:[b('خالد','218910000001',6,'terrace','requested',26),b('نادية','218910000002',4,'indoor','confirmed',28),b('عائلة المبروك','218910000004',18,'vip','requested',50)]};
+  bookings:[b('خالد','218910000001',6,'terrace','requested',26),b('نادية','218910000002',4,'indoor','confirmed',28),b('عائلة المبروك','218910000004',18,'vip','requested',50)]};save(fresh);return fresh;
 }
 const save=s=>localStorage.setItem(KEY,JSON.stringify(s));
 const cash=o=>({cash:o.award?.status==='done'?'done':null}),seen=o=>({...o,paid:!!o.paid_at,...cash(o)});
